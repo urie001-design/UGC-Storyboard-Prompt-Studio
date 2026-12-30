@@ -34,7 +34,7 @@
     <section class="lg:col-span-5 bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm h-fit space-y-3.5 text-sm">
       <div class="flex items-center justify-between">
         <h2 class="text-sm font-bold text-zinc-800">1. Detail Produk & Anti-Monoton</h2>
-        <span id="comboCountBadge" class="text-[11px] bg-zinc-100 text-zinc-600 px-2 py-0.5 rounded-full">0 riwayat unik</span>
+        <span id="comboCountBadge" class="text-[11px] bg-zinc-100 text-zinc-600 px-2 py-0.5 rounded-full">0 kombinasi unik</span>
       </div>
 
       <div>
@@ -51,7 +51,7 @@
 
       <div>
         <label class="block text-xs font-semibold text-zinc-600 mb-1">Nama Produk</label>
-        <input id="productName" type="text" placeholder="Contoh: Umama Persia Polka / Blender Portable"
+        <input id="productName" type="text" placeholder="Contoh: Umama Persia Polka / Kipas Angin Tangan"
           class="w-full px-3 py-2 rounded-lg border border-zinc-300 focus:ring-2 focus:ring-orange-500 outline-none" />
       </div>
 
@@ -96,7 +96,7 @@
           </div>
           <div>
             <label class="block text-[11px] text-zinc-600 mb-0.5">Pacing / Ritme</label>
-            <select id="pacingPreset" class="w-full px-2 py-1.5 rounded-lg border border-zinc-300 bg-white outline-none">
+            <select id="pacingPreset" onchange="syncCategoryDefaults()" class="w-full px-2 py-1.5 rounded-lg border border-zinc-300 bg-white outline-none">
               <option value="auto">Auto (Sesuai Kategori)</option>
               <option value="slow">Lambat (3s/shot • Elegan)</option>
               <option value="fast">Cepat (1.5-2s • Dinamis)</option>
@@ -122,12 +122,11 @@
         Generate Storyboard Anti-Monoton
       </button>
 
-      <p id="statusMsg" class="text-xs text-center text-zinc-500 hidden"></p>
+      <p id="statusMsg" class="text-xs text-center text-zinc-600 break-words hidden"></p>
     </section>
 
     <!-- Panel Kanan: Output & Variasi -->
     <section class="lg:col-span-7 space-y-4">
-      <!-- Tabs Variasi (saat Batch 3 aktif) -->
       <div id="variantTabs" class="flex flex-wrap gap-2 hidden"></div>
 
       <div class="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm">
@@ -179,7 +178,6 @@
         </div>
       </div>
 
-      <!-- Riwayat -->
       <div class="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm">
         <div class="flex items-center justify-between mb-3">
           <h3 class="text-sm font-bold text-zinc-800">Riwayat Storyboard & Memori Anti-Duplikat</h3>
@@ -192,7 +190,6 @@
   </main>
 
   <script>
-    // 1. Matriks Anti-Monoton
     const HOOKS = [
       { id: "problem", label: "Problem-Aware", desc: "Mulai dari masalah harian yang sering dialami pembeli" },
       { id: "mistake", label: "Salah Beli / Mistake", desc: "Kontras kesalahan beli produk murah vs kualitas pas" },
@@ -262,24 +259,25 @@
     });
 
     function saveApiKey() {
-      localStorage.setItem("ugc_gemini_key", document.getElementById("apiKey").value.trim());
+      const key = document.getElementById("apiKey").value.trim();
+      localStorage.setItem("ugc_gemini_key", key);
       alert("API Key tersimpan di browser lokal.");
     }
 
     function syncCategoryDefaults() {
       const cat = document.getElementById("category").value;
-      const pacingEl = document.getElementById("pacingPreset");
-      if (pacingEl.value === "auto") {
-        const rec = (cat === "Gadget & Elektronik" || cat === "Makanan & Minuman") ? "Cepat" : "Lambat/Natural";
-        document.getElementById("presetPreview").textContent = `Auto pacing: ${rec} • ${AMBIENT_CUES[cat]}`;
-      }
+      const preset = document.getElementById("pacingPreset").value;
+      const label = preset === "auto"
+        ? ((cat === "Gadget & Elektronik" || cat === "Makanan & Minuman") ? "Auto: Cepat" : "Auto: Natural")
+        : preset;
+      document.getElementById("presetPreview").textContent = `${label} • ${AMBIENT_CUES[cat]}`;
     }
 
     function getRecentSignatures(productName) {
       const hist = JSON.parse(localStorage.getItem("ugc_history") || "[]");
       return new Set(
         hist
-          .filter(h => h.product.toLowerCase() === productName.toLowerCase())
+          .filter(h => (h.product || "").toLowerCase() === productName.toLowerCase())
           .slice(0, 8)
           .map(h => h.signature)
       );
@@ -317,6 +315,11 @@
       return (category === "Gadget & Elektronik" || category === "Makanan & Minuman")
         ? "Cepat-dinamis (1.5–2.5 detik per shot)"
         : "Natural-tenang (2.5–3 detik per shot)";
+    }
+
+    function parseJsonSafely(text) {
+      const cleaned = text.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/\s*```$/i, "").trim();
+      return JSON.parse(cleaned);
     }
 
     async function generateBatch() {
@@ -368,43 +371,37 @@ Wajib pecah menjadi 4 segmen (0-2 detik, 2-5 detik, 5-8 detik, 8-10 detik) dan a
 
 Data Produk: Kategori ${category}, Nama ${productName}, Detail ${productDetail || "standar kategori"}, Gaya ${styleMode}.`;
 
+      const modelsToTry = ["gemini-3.5-flash-lite", "gemini-2.5-flash"];
+
       try {
-        const modelsToTry = ["gemini-3.5-flash-lite", "gemini-2.5-flash"];
-let data = null;
-let lastError = "";
+        let data = null;
+        let lastError = "";
 
-for (const model of modelsToTry) {
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: systemPrompt }] }],
-        generationConfig: { responseMimeType: "application/json" }
-      })
-    }
-  );
+        for (const model of modelsToTry) {
+          const res = await fetch(
+            `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: systemPrompt }] }],
+                generationConfig: { responseMimeType: "application/json" }
+              })
+            }
+          );
 
-  if (res.ok) {
-    data = await res.json();
-    break;
-  }
-  const errText = await res.text();
-  lastError = `${model} -> HTTP ${res.status}: ${errText.slice(0, 120)}`;
-}
+          if (res.ok) {
+            data = await res.json();
+            break;
+          }
+          const errText = await res.text();
+          lastError = `${model} -> HTTP ${res.status}: ${errText.slice(0, 140)}`;
+        }
 
-if (!data) throw new Error(lastError || "Semua model gagal");
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: systemPrompt }] }],
-            generationConfig: { responseMimeType: "application/json" }
-          })
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        const parsed = JSON.parse(data.candidates[0].content.parts[0].text);
+        if (!data) throw new Error(lastError || "Semua model gagal");
+
+        const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        const parsed = parseJsonSafely(rawText);
 
         variants = (parsed.variants || []).map((v, i) => ({
           product: productName,
@@ -421,13 +418,15 @@ if (!data) throw new Error(lastError || "Semua model gagal");
           links: { ...linksCache }
         }));
 
+        if (!variants.length) throw new Error("Respons kosong tanpa variasi");
+
         activeIdx = 0;
         renderVariantTabs();
         renderActiveVariant();
         status.textContent = `Selesai! ${variants.length} variasi siap dipakai.`;
       } catch (err) {
         console.error(err);
-        status.textContent = "Gagal generate. Cek API Key atau koneksi.";
+        status.textContent = `Gagal: ${err.message || "Cek API Key atau koneksi."}`;
       } finally {
         btn.disabled = false;
         btn.textContent = "Generate Storyboard Anti-Monoton";
