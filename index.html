@@ -52,13 +52,13 @@
 
       <div>
         <label class="block text-xs font-semibold text-zinc-600 mb-1">Nama Produk</label>
-        <input id="productName" type="text" placeholder="Contoh: Kipas Angin Tangan / Umama Persia Polka"
+        <input id="productName" type="text" placeholder="Contoh: Kipas Angin Tangan"
           class="w-full px-3 py-2 rounded-lg border border-zinc-300 focus:ring-2 focus:ring-orange-500 outline-none" />
       </div>
 
       <div>
         <label class="block text-xs font-semibold text-zinc-600 mb-1">Detail Visual / Keunggulan Utama</label>
-        <textarea id="productDetail" rows="2" placeholder="Contoh: 100 speed, LED digital, angin kencang, bodi kokoh"
+        <textarea id="productDetail" rows="3" placeholder="Contoh: 100 speed, LED digital, angin kencang, tali anti-hilang"
           class="w-full px-3 py-2 rounded-lg border border-zinc-300 focus:ring-2 focus:ring-orange-500 outline-none"></textarea>
       </div>
 
@@ -73,7 +73,7 @@
         </div>
         <div>
           <label class="block text-xs font-semibold text-zinc-600 mb-1">Nama Karakter</label>
-          <input id="characterName" type="text" placeholder="Opsional (mis. Mumtaz)"
+          <input id="characterName" type="text" placeholder="Opsional (mis. Cewek manis)"
             class="w-full px-2.5 py-2 rounded-lg border border-zinc-300 text-xs outline-none focus:ring-2 focus:ring-orange-500" />
         </div>
       </div>
@@ -200,6 +200,7 @@
   </footer>
 
   <script>
+    const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
     const BLOCKED_MODELS = /(tts|image|audio|embedding|veo|imagen|gemma)/i;
 
     const HOOKS = [
@@ -242,7 +243,7 @@
 
     window.addEventListener("DOMContentLoaded", () => {
       const savedKey = localStorage.getItem("ugc_gemini_key");
-      if (savedKey) document.getElementById("apiKey").value = savedKey;
+      if (savedKey) document.getElementById("apiKey").value = savedKey.trim();
       const savedModel = localStorage.getItem("ugc_gemini_model") || "";
       if (savedModel && !BLOCKED_MODELS.test(savedModel)) {
         document.getElementById("customModel").value = savedModel;
@@ -253,9 +254,14 @@
       renderHistory();
     });
 
+    function cleanApiKey(raw) {
+      return (raw || "").trim().replace(/^['"]|['"]$/g, "");
+    }
+
     function saveApiKey() {
-      const key = document.getElementById("apiKey").value.trim();
+      const key = cleanApiKey(document.getElementById("apiKey").value);
       const model = document.getElementById("customModel").value.trim();
+      document.getElementById("apiKey").value = key;
       localStorage.setItem("ugc_gemini_key", key);
       if (model && !BLOCKED_MODELS.test(model)) {
         localStorage.setItem("ugc_gemini_model", model);
@@ -266,7 +272,7 @@
     }
 
     async function checkAvailableModels() {
-      const apiKey = document.getElementById("apiKey").value.trim();
+      const apiKey = cleanApiKey(document.getElementById("apiKey").value);
       const status = document.getElementById("statusMsg");
       if (!apiKey) return alert("Masukkan Gemini API Key terlebih dahulu.");
 
@@ -274,7 +280,8 @@
       status.textContent = "Mengecek model teks yang aktif...";
 
       try {
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+        const url = GEMINI_BASE + "/models?key=" + encodeURIComponent(apiKey);
+        const res = await fetch(url);
         const text = await res.text();
         if (!res.ok) throw new Error(`HTTP ${res.status}: ${text.slice(0, 160)}`);
         const data = JSON.parse(text);
@@ -365,14 +372,12 @@
       const body = { contents: [{ parts: [{ text: systemPrompt }] }] };
       if (useJsonMime) body.generationConfig = { responseMimeType: "application/json" };
 
-      const res = await fetch(
-        `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){model}:generateContent?key=${encodeURIComponent(apiKey)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body)
-        }
-      );
+      const url = GEMINI_BASE + "/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(apiKey);
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
       if (!res.ok) {
         const errText = await res.text();
         throw new Error(`${model} (${res.status}): ${errText.slice(0, 90)}`);
@@ -381,7 +386,7 @@
     }
 
     async function generateBatch() {
-      const apiKey = document.getElementById("apiKey").value.trim();
+      const apiKey = cleanApiKey(document.getElementById("apiKey").value);
       const category = document.getElementById("category").value;
       const productName = document.getElementById("productName").value.trim();
       const productDetail = document.getElementById("productDetail").value.trim();
