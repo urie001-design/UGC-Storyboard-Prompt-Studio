@@ -222,6 +222,102 @@
   </footer>
 
   <script>
+    let videoPollTimer = null;
+
+async function generateVideoFromPrompt() {
+  const promptText = document.getElementById("promptOutput").textContent.trim();
+  const imageUrl = document.getElementById("videoRefImage").value.trim();
+  const statusEl = document.getElementById("videoJobStatus");
+  const btn = document.getElementById("genVideoBtn");
+
+  if (!promptText || promptText.startsWith("Klik \"Cek Model\"")) {
+    return alert("Generate storyboard & prompt terlebih dahulu.");
+  }
+
+  if (videoPollTimer) {
+    clearInterval(videoPollTimer);
+    videoPollTimer = null;
+  }
+
+  btn.disabled = true;
+  btn.textContent = "Mengirim job video...";
+  statusEl.textContent = "Menghubungi /api/generate-video...";
+
+  try {
+    const res = await fetch("/api/generate-video", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        prompt: promptText,
+        aspectRatio: "9:16",
+        imageUrl
+      })
+    });
+
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+
+    const jobId = data.jobId;
+    if (!jobId) {
+      if (data.videoUrl) return showGeneratedVideo(data.videoUrl);
+      throw new Error("Job dibuat tapi jobId tidak ditemukan");
+    }
+
+    statusEl.textContent = `Antrean aktif (${jobId}) • Polling status...`;
+    btn.textContent = "Sedang merender video...";
+
+    let attempts = 0;
+    videoPollTimer = setInterval(async () => {
+      attempts += 1;
+      try {
+        const sRes = await fetch(`/api/video-status?jobId=${encodeURIComponent(jobId)}`);
+        const sData = await sRes.json();
+        if (!sRes.ok) throw new Error(sData?.error || `HTTP ${sRes.status}`);
+
+        const st = (sData.status || "processing").toLowerCase();
+        statusEl.textContent = `Status: ${st} (cek #${attempts})`;
+
+        if ((st === "completed" || st === "succeeded" || st === "done") && sData.videoUrl) {
+          clearInterval(videoPollTimer);
+          videoPollTimer = null;
+          showGeneratedVideo(sData.videoUrl);
+          btn.disabled = false;
+          btn.textContent = "Generate Video MP4 (Tanpa Pindah Aplikasi)";
+        } else if (st === "failed" || st === "error") {
+          clearInterval(videoPollTimer);
+          videoPollTimer = null;
+          throw new Error("Render video gagal di sisi penyedia API");
+        } else if (attempts >= 60) {
+          clearInterval(videoPollTimer);
+          videoPollTimer = null;
+          throw new Error("Timeout polling (3 menit). Coba cek ulang jobId nanti.");
+        }
+      } catch (pollErr) {
+        clearInterval(videoPollTimer);
+        videoPollTimer = null;
+        statusEl.textContent = `Error: ${pollErr.message}`;
+        btn.disabled = false;
+        btn.textContent = "Generate Video MP4 (Tanpa Pindah Aplikasi)";
+      }
+    }, 3000);
+  } catch (err) {
+    statusEl.textContent = `Gagal: ${err.message}`;
+    btn.disabled = false;
+    btn.textContent = "Generate Video MP4 (Tanpa Pindah Aplikasi)";
+  }
+}
+
+function showGeneratedVideo(url) {
+  const wrap = document.getElementById("videoPlayerWrap");
+  const player = document.getElementById("videoPlayer");
+  const dl = document.getElementById("downloadVideoLink");
+  const statusEl = document.getElementById("videoJobStatus");
+
+  player.src = url;
+  dl.href = url;
+  wrap.classList.remove("hidden");
+  statusEl.textContent = "Selesai • Siap diputar & diunduh";
+}
     const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
     const BLOCKED_MODELS = /(tts|image|audio|embedding|veo|imagen|gemma)/i;
 
