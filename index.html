@@ -11,7 +11,6 @@
 </head>
 <body class="text-zinc-900 min-h-screen pb-16">
 
-  <!-- Header -->
   <header class="bg-white border-b border-zinc-200 sticky top-0 z-20">
     <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
       <div>
@@ -33,7 +32,6 @@
 
   <main class="max-w-5xl mx-auto px-4 mt-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
 
-    <!-- Panel Kiri: Form & Mesin Anti-Monoton -->
     <section class="lg:col-span-5 bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm h-fit space-y-3.5 text-sm">
       <div class="flex items-center justify-between">
         <h2 class="text-sm font-bold text-zinc-800">1. Detail Produk & Anti-Monoton</h2>
@@ -115,7 +113,7 @@
       </div>
 
       <div>
-        <label class="block text-xs font-semibold text-zinc-600 mb-1">Override Nama Model Gemini (Opsional)</label>
+        <label class="block text-xs font-semibold text-zinc-600 mb-1">Model Teks Gemini (Otomatis / Override)</label>
         <input id="customModel" type="text" placeholder="Kosongkan untuk auto, atau isi hasil Cek Model"
           class="w-full px-3 py-2 rounded-lg border border-zinc-300 text-xs outline-none focus:ring-2 focus:ring-orange-500" />
       </div>
@@ -134,7 +132,6 @@
       <p id="statusMsg" class="text-xs text-center text-zinc-600 break-words hidden"></p>
     </section>
 
-    <!-- Panel Kanan: Output & Variasi -->
     <section class="lg:col-span-7 space-y-4">
       <div id="variantTabs" class="flex flex-wrap gap-2 hidden"></div>
 
@@ -157,7 +154,7 @@
         </div>
 
         <div class="bg-zinc-50 border border-zinc-200 rounded-xl p-4">
-          <pre id="promptOutput" class="text-xs leading-relaxed text-zinc-800 whitespace-pre-wrap font-sans">Klik "Cek Model" di header jika muncul 404, atau isi kategori & produk lalu klik "Generate Storyboard Anti-Monoton".</pre>
+          <pre id="promptOutput" class="text-xs leading-relaxed text-zinc-800 whitespace-pre-wrap font-sans">Klik "Cek Model" jika perlu, atau isi kategori & produk lalu klik "Generate Storyboard Anti-Monoton".</pre>
         </div>
 
         <button onclick="copyText('promptOutput', this)"
@@ -203,6 +200,8 @@
   </footer>
 
   <script>
+    const BLOCKED_MODELS = /(tts|image|audio|embedding|veo|imagen|gemma)/i;
+
     const HOOKS = [
       { id: "problem", label: "Problem-Aware", desc: "Mulai dari masalah harian yang sering dialami pembeli" },
       { id: "mistake", label: "Salah Beli / Mistake", desc: "Kontras kesalahan beli produk murah vs kualitas pas" },
@@ -219,36 +218,12 @@
     ];
 
     const ENVIRONMENTS = {
-      "Fashion & Hijab": [
-        "cahaya pagi dekat jendela kamar, tirai tipis",
-        "teras rumah teduh, bayangan daun alami",
-        "ruang ganti hangat, cermin natural light"
-      ],
-      "Skincare & Beauty": [
-        "meja rias kaca natural daylight, pantulan lembut",
-        "kamar mandi minimalis bernuansa stone/putih, embun tipis",
-        "sudut meja dekat jendela sore golden hour"
-      ],
-      "Gadget & Elektronik": [
-        "meja kerja minimalis dengan lampu desk hangat",
-        "sudut kafe/co-working sore hari, depth of field natural",
-        "meja kayu matte dengan pencahayaan sisi lembut"
-      ],
-      "Rumah Tangga & Dapur": [
-        "dapur rumah bersih dengan cahaya jendela samping",
-        "meja makan kayu natural, suasana pagi hari",
-        "area cuci/rak penyimpanan rapi, pencahayaan terang merata"
-      ],
-      "Makanan & Minuman": [
-        "meja kayu kasual saat sarapan, sinar matahari pagi",
-        "sudut santai sore hari dengan cahaya hangat",
-        "counter dapur terang natural, tekstur makanan tajam"
-      ],
-      "Aksesoris & Lainnya": [
-        "meja kasual dekat pintu masuk, cahaya siang konsisten",
-        "sudut rak estetik dengan bayangan lembut",
-        "perjalanan santai/outdoor teduh natural"
-      ]
+      "Fashion & Hijab": ["cahaya pagi dekat jendela kamar, tirai tipis", "teras rumah teduh, bayangan daun alami", "ruang ganti hangat, cermin natural light"],
+      "Skincare & Beauty": ["meja rias kaca natural daylight, pantulan lembut", "kamar mandi minimalis bernuansa stone/putih, embun tipis", "sudut meja dekat jendela sore golden hour"],
+      "Gadget & Elektronik": ["meja kerja minimalis dengan lampu desk hangat", "sudut kafe/co-working sore hari, depth of field natural", "meja kayu matte dengan pencahayaan sisi lembut"],
+      "Rumah Tangga & Dapur": ["dapur rumah bersih dengan cahaya jendela samping", "meja makan kayu natural, suasana pagi hari", "area cuci/rak penyimpanan rapi, pencahayaan terang merata"],
+      "Makanan & Minuman": ["meja kayu kasual saat sarapan, sinar matahari pagi", "sudut santai sore hari dengan cahaya hangat", "counter dapur terang natural, tekstur makanan tajam"],
+      "Aksesoris & Lainnya": ["meja kasual dekat pintu masuk, cahaya siang konsisten", "sudut rak estetik dengan bayangan lembut", "perjalanan santai/outdoor teduh natural"]
     };
 
     const AMBIENT_CUES = {
@@ -268,8 +243,12 @@
     window.addEventListener("DOMContentLoaded", () => {
       const savedKey = localStorage.getItem("ugc_gemini_key");
       if (savedKey) document.getElementById("apiKey").value = savedKey;
-      const savedModel = localStorage.getItem("ugc_gemini_model");
-      if (savedModel) document.getElementById("customModel").value = savedModel;
+      const savedModel = localStorage.getItem("ugc_gemini_model") || "";
+      if (savedModel && !BLOCKED_MODELS.test(savedModel)) {
+        document.getElementById("customModel").value = savedModel;
+      } else {
+        localStorage.removeItem("ugc_gemini_model");
+      }
       syncCategoryDefaults();
       renderHistory();
     });
@@ -278,8 +257,12 @@
       const key = document.getElementById("apiKey").value.trim();
       const model = document.getElementById("customModel").value.trim();
       localStorage.setItem("ugc_gemini_key", key);
-      if (model) localStorage.setItem("ugc_gemini_model", model);
-      alert("API Key (dan model override jika diisi) tersimpan di browser lokal.");
+      if (model && !BLOCKED_MODELS.test(model)) {
+        localStorage.setItem("ugc_gemini_model", model);
+      } else {
+        localStorage.removeItem("ugc_gemini_model");
+      }
+      alert("API Key tersimpan di browser lokal.");
     }
 
     async function checkAvailableModels() {
@@ -288,24 +271,30 @@
       if (!apiKey) return alert("Masukkan Gemini API Key terlebih dahulu.");
 
       status.classList.remove("hidden");
-      status.textContent = "Mengecek daftar model aktif dari Gemini API...";
+      status.textContent = "Mengecek model teks yang aktif...";
 
       try {
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
         const text = await res.text();
         if (!res.ok) throw new Error(`HTTP ${res.status}: ${text.slice(0, 160)}`);
         const data = JSON.parse(text);
+
         discoveredModels = (data.models || [])
           .filter(m => (m.supportedGenerationMethods || []).includes("generateContent"))
-          .map(m => m.name.replace("models/", ""));
+          .map(m => m.name.replace("models/", ""))
+          .filter(name => !BLOCKED_MODELS.test(name));
 
-        if (!discoveredModels.length) throw new Error("Tidak ada model generateContent yang terdeteksi.");
+        if (!discoveredModels.length) throw new Error("Tidak ada model teks Gemini yang terdeteksi.");
 
-        const preferred = discoveredModels.find(m => m.includes("flash")) || discoveredModels[0];
+        const preferred =
+          discoveredModels.find(m => m.includes("flash-lite")) ||
+          discoveredModels.find(m => m.includes("flash")) ||
+          discoveredModels[0];
+
         document.getElementById("customModel").value = preferred;
         localStorage.setItem("ugc_gemini_model", preferred);
-        status.textContent = `Model aktif terdeteksi (${discoveredModels.length}). Dipilih: ${preferred}`;
-        alert("Model aktif di akun Anda:\n" + discoveredModels.join("\n"));
+        status.textContent = `Model teks aktif: ${preferred}`;
+        alert("Model teks yang bisa dipakai:\n" + discoveredModels.join("\n"));
       } catch (err) {
         status.textContent = `Gagal cek model: ${err.message}`;
       }
@@ -323,10 +312,7 @@
     function getRecentSignatures(productName) {
       const hist = JSON.parse(localStorage.getItem("ugc_history") || "[]");
       return new Set(
-        hist
-          .filter(h => (h.product || "").toLowerCase() === productName.toLowerCase())
-          .slice(0, 8)
-          .map(h => h.signature)
+        hist.filter(h => (h.product || "").toLowerCase() === productName.toLowerCase()).slice(0, 8).map(h => h.signature)
       );
     }
 
@@ -366,7 +352,32 @@
 
     function parseJsonSafely(text) {
       const cleaned = text.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/\s*```$/i, "").trim();
-      return JSON.parse(cleaned);
+      try {
+        return JSON.parse(cleaned);
+      } catch {
+        const match = cleaned.match(/\{[\s\S]*\}/);
+        if (match) return JSON.parse(match[0]);
+        throw new Error("Respons AI bukan JSON valid");
+      }
+    }
+
+    async function callGeminiModel(apiKey, model, systemPrompt, useJsonMime) {
+      const body = { contents: [{ parts: [{ text: systemPrompt }] }] };
+      if (useJsonMime) body.generationConfig = { responseMimeType: "application/json" };
+
+      const res = await fetch(
+        `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        }
+      );
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`${model} (${res.status}): ${errText.slice(0, 90)}`);
+      }
+      return res.json();
     }
 
     async function generateBatch() {
@@ -386,7 +397,6 @@
       if (!productName) return alert("Nama produk wajib diisi.");
 
       if (shopeeLink) linksCache.shopee = shopeeLink;
-      if (customModel) localStorage.setItem("ugc_gemini_model", customModel);
 
       const combos = pickMatrixCombos(category, productName, batchCount, antiRepeat);
       const btn = document.getElementById("generateBtn");
@@ -420,9 +430,10 @@ Wajib pecah menjadi 4 segmen (0-2 detik, 2-5 detik, 5-8 detik, 8-10 detik) dan a
 
 Data Produk: Kategori ${category}, Nama ${productName}, Detail ${productDetail || "standar kategori"}, Gaya ${styleMode}.`;
 
+      const cleanCustom = customModel && !BLOCKED_MODELS.test(customModel) ? customModel : "";
       const modelsToTry = [
-        ...(customModel ? [customModel] : []),
-        ...discoveredModels,
+        cleanCustom,
+        ...discoveredModels.filter(m => !BLOCKED_MODELS.test(m)),
         "gemini-2.5-flash-lite",
         "gemini-2.5-flash",
         "gemini-2.0-flash"
@@ -433,24 +444,17 @@ Data Produk: Kategori ${category}, Nama ${productName}, Detail ${productDetail |
         const errors = [];
 
         for (const model of modelsToTry) {
-          const res = await fetch(
-            `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){model}:generateContent?key=${encodeURIComponent(apiKey)}`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                contents: [{ parts: [{ text: systemPrompt }] }],
-                generationConfig: { responseMimeType: "application/json" }
-              })
-            }
-          );
-
-          if (res.ok) {
-            data = await res.json();
+          try {
+            data = await callGeminiModel(apiKey, model, systemPrompt, true);
             break;
+          } catch (e1) {
+            try {
+              data = await callGeminiModel(apiKey, model, systemPrompt, false);
+              break;
+            } catch (e2) {
+              errors.push(e2.message || e1.message);
+            }
           }
-          const errText = await res.text();
-          errors.push(`${model} (${res.status}): ${errText.slice(0, 90)}`);
         }
 
         if (!data) throw new Error(errors.join(" | "));
@@ -490,10 +494,7 @@ Data Produk: Kategori ${category}, Nama ${productName}, Detail ${productDetail |
 
     function renderVariantTabs() {
       const tabs = document.getElementById("variantTabs");
-      if (variants.length <= 1) {
-        tabs.classList.add("hidden");
-        return;
-      }
+      if (variants.length <= 1) return tabs.classList.add("hidden");
       tabs.classList.remove("hidden");
       tabs.innerHTML = variants.map((v, i) => `
         <button onclick="selectVariant(${i})"
@@ -503,11 +504,7 @@ Data Produk: Kategori ${category}, Nama ${productName}, Detail ${productDetail |
       `).join("");
     }
 
-    function selectVariant(i) {
-      activeIdx = i;
-      renderVariantTabs();
-      renderActiveVariant();
-    }
+    function selectVariant(i) { activeIdx = i; renderVariantTabs(); renderActiveVariant(); }
 
     function renderActiveVariant() {
       const item = variants[activeIdx];
@@ -538,10 +535,7 @@ Data Produk: Kategori ${category}, Nama ${productName}, Detail ${productDetail |
       let url = (item && item.links[type]) || linksCache[type];
       if (!url) {
         url = prompt(`Masukkan link ${type.toUpperCase()}:`);
-        if (url) {
-          linksCache[type] = url.trim();
-          if (item) item.links[type] = url.trim();
-        }
+        if (url) { linksCache[type] = url.trim(); if (item) item.links[type] = url.trim(); }
         return;
       }
       window.open(url, "_blank");
@@ -561,12 +555,8 @@ Data Produk: Kategori ${category}, Nama ${productName}, Detail ${productDetail |
       const hist = JSON.parse(localStorage.getItem("ugc_history") || "[]");
       const uniqueSigs = new Set(hist.map(h => h.signature).filter(Boolean));
       document.getElementById("comboCountBadge").textContent = `${uniqueSigs.size} kombinasi unik`;
-
       const container = document.getElementById("historyList");
-      if (!hist.length) {
-        container.innerHTML = "Belum ada storyboard tersimpan.";
-        return;
-      }
+      if (!hist.length) return (container.innerHTML = "Belum ada storyboard tersimpan.");
       container.innerHTML = hist.map((h, i) => `
         <div class="p-2.5 border border-zinc-200 rounded-lg flex items-center justify-between hover:bg-zinc-50">
           <div>
@@ -582,10 +572,7 @@ Data Produk: Kategori ${category}, Nama ${productName}, Detail ${productDetail |
       const hist = JSON.parse(localStorage.getItem("ugc_history") || "[]");
       const item = hist[i];
       if (!item) return;
-      variants = [item];
-      activeIdx = 0;
-      renderVariantTabs();
-      renderActiveVariant();
+      variants = [item]; activeIdx = 0; renderVariantTabs(); renderActiveVariant();
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
