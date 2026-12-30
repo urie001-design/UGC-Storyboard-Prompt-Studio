@@ -32,6 +32,7 @@
 
   <main class="max-w-5xl mx-auto px-4 mt-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
 
+    <!-- Panel Kiri -->
     <section class="lg:col-span-5 bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm h-fit space-y-3.5 text-sm">
       <div class="flex items-center justify-between">
         <h2 class="text-sm font-bold text-zinc-800">1. Detail Produk & Anti-Monoton</h2>
@@ -132,6 +133,7 @@
       <p id="statusMsg" class="text-xs text-center text-zinc-600 break-words hidden"></p>
     </section>
 
+    <!-- Panel Kanan -->
     <section class="lg:col-span-7 space-y-4">
       <div id="variantTabs" class="flex flex-wrap gap-2 hidden"></div>
 
@@ -152,29 +154,7 @@
             Drive ↗
           </button>
         </div>
-<!-- Panel Generate Video Langsung (Vercel Backend) -->
-<div class="mt-4 pt-4 border-t border-zinc-200 space-y-3">
-  <div class="flex flex-wrap items-center justify-between gap-2">
-    <span class="text-xs font-bold text-zinc-800">Render Video Langsung (9:16 • 10s)</span>
-    <span id="videoJobStatus" class="text-[11px] text-zinc-500">Belum ada job</span>
-  </div>
 
-  <input id="videoRefImage" type="url" placeholder="URL foto produk referensi (opsional, untuk image-to-video)"
-    class="w-full px-3 py-2 rounded-lg border border-zinc-300 text-xs outline-none focus:ring-2 focus:ring-orange-500" />
-
-  <button id="genVideoBtn" onclick="generateVideoFromPrompt()"
-    class="w-full bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold py-2.5 rounded-xl transition">
-    Generate Video MP4 (Tanpa Pindah Aplikasi)
-  </button>
-
-  <div id="videoPlayerWrap" class="hidden space-y-2">
-    <video id="videoPlayer" controls playsinline class="w-full rounded-xl border border-zinc-200 bg-black max-h-[420px]"></video>
-    <a id="downloadVideoLink" href="#" download="ugc-affiliate-10s.mp4"
-      class="block text-center w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold py-2 rounded-xl transition">
-      Download MP4
-    </a>
-  </div>
-</div>
         <div class="bg-zinc-50 border border-zinc-200 rounded-xl p-4">
           <pre id="promptOutput" class="text-xs leading-relaxed text-zinc-800 whitespace-pre-wrap font-sans">Klik "Cek Model" jika perlu, atau isi kategori & produk lalu klik "Generate Storyboard Anti-Monoton".</pre>
         </div>
@@ -204,6 +184,30 @@
             Folder foto ↗
           </button>
         </div>
+
+        <!-- Panel Generate Video Langsung (Vercel Backend) -->
+        <div class="mt-5 pt-4 border-t border-zinc-200 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-bold text-zinc-800">Render Video Langsung (9:16 • 10s)</span>
+            <span id="videoJobStatus" class="text-[11px] text-zinc-500">Belum ada job</span>
+          </div>
+
+          <input id="videoRefImage" type="url" placeholder="URL gambar langsung (.jpg/.png) referensi produk — bukan link halaman Shopee"
+            class="w-full px-3 py-2 rounded-lg border border-zinc-300 text-xs outline-none focus:ring-2 focus:ring-orange-500" />
+
+          <button id="genVideoBtn" onclick="generateVideoFromPrompt()"
+            class="w-full bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold py-2.5 rounded-xl transition">
+            Generate Video MP4 (Tanpa Pindah Aplikasi)
+          </button>
+
+          <div id="videoPlayerWrap" class="hidden space-y-2">
+            <video id="videoPlayer" controls playsinline class="w-full rounded-xl border border-zinc-200 bg-black max-h-[420px]"></video>
+            <a id="downloadVideoLink" href="#" download="ugc-affiliate-10s.mp4"
+              class="block text-center w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold py-2 rounded-xl transition">
+              Download MP4
+            </a>
+          </div>
+        </div>
       </div>
 
       <div class="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm">
@@ -222,102 +226,6 @@
   </footer>
 
   <script>
-    let videoPollTimer = null;
-
-async function generateVideoFromPrompt() {
-  const promptText = document.getElementById("promptOutput").textContent.trim();
-  const imageUrl = document.getElementById("videoRefImage").value.trim();
-  const statusEl = document.getElementById("videoJobStatus");
-  const btn = document.getElementById("genVideoBtn");
-
-  if (!promptText || promptText.startsWith("Klik \"Cek Model\"")) {
-    return alert("Generate storyboard & prompt terlebih dahulu.");
-  }
-
-  if (videoPollTimer) {
-    clearInterval(videoPollTimer);
-    videoPollTimer = null;
-  }
-
-  btn.disabled = true;
-  btn.textContent = "Mengirim job video...";
-  statusEl.textContent = "Menghubungi /api/generate-video...";
-
-  try {
-    const res = await fetch("/api/generate-video", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        prompt: promptText,
-        aspectRatio: "9:16",
-        imageUrl
-      })
-    });
-
-    const data = await res.json();
-    if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
-
-    const jobId = data.jobId;
-    if (!jobId) {
-      if (data.videoUrl) return showGeneratedVideo(data.videoUrl);
-      throw new Error("Job dibuat tapi jobId tidak ditemukan");
-    }
-
-    statusEl.textContent = `Antrean aktif (${jobId}) • Polling status...`;
-    btn.textContent = "Sedang merender video...";
-
-    let attempts = 0;
-    videoPollTimer = setInterval(async () => {
-      attempts += 1;
-      try {
-        const sRes = await fetch(`/api/video-status?jobId=${encodeURIComponent(jobId)}`);
-        const sData = await sRes.json();
-        if (!sRes.ok) throw new Error(sData?.error || `HTTP ${sRes.status}`);
-
-        const st = (sData.status || "processing").toLowerCase();
-        statusEl.textContent = `Status: ${st} (cek #${attempts})`;
-
-        if ((st === "completed" || st === "succeeded" || st === "done") && sData.videoUrl) {
-          clearInterval(videoPollTimer);
-          videoPollTimer = null;
-          showGeneratedVideo(sData.videoUrl);
-          btn.disabled = false;
-          btn.textContent = "Generate Video MP4 (Tanpa Pindah Aplikasi)";
-        } else if (st === "failed" || st === "error") {
-          clearInterval(videoPollTimer);
-          videoPollTimer = null;
-          throw new Error("Render video gagal di sisi penyedia API");
-        } else if (attempts >= 60) {
-          clearInterval(videoPollTimer);
-          videoPollTimer = null;
-          throw new Error("Timeout polling (3 menit). Coba cek ulang jobId nanti.");
-        }
-      } catch (pollErr) {
-        clearInterval(videoPollTimer);
-        videoPollTimer = null;
-        statusEl.textContent = `Error: ${pollErr.message}`;
-        btn.disabled = false;
-        btn.textContent = "Generate Video MP4 (Tanpa Pindah Aplikasi)";
-      }
-    }, 3000);
-  } catch (err) {
-    statusEl.textContent = `Gagal: ${err.message}`;
-    btn.disabled = false;
-    btn.textContent = "Generate Video MP4 (Tanpa Pindah Aplikasi)";
-  }
-}
-
-function showGeneratedVideo(url) {
-  const wrap = document.getElementById("videoPlayerWrap");
-  const player = document.getElementById("videoPlayer");
-  const dl = document.getElementById("downloadVideoLink");
-  const statusEl = document.getElementById("videoJobStatus");
-
-  player.src = url;
-  dl.href = url;
-  wrap.classList.remove("hidden");
-  statusEl.textContent = "Selesai • Siap diputar & diunduh";
-}
     const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
     const BLOCKED_MODELS = /(tts|image|audio|embedding|veo|imagen|gemma)/i;
 
@@ -358,6 +266,7 @@ function showGeneratedVideo(url) {
     let activeIdx = 0;
     let linksCache = { drive: "", folder: "", shopee: "" };
     let discoveredModels = [];
+    let videoPollTimer = null;
 
     window.addEventListener("DOMContentLoaded", () => {
       const savedKey = localStorage.getItem("ugc_gemini_key");
@@ -476,19 +385,38 @@ function showGeneratedVideo(url) {
     }
 
     function parseJsonSafely(text) {
-      const cleaned = text.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/\s*```$/i, "").trim();
+      let cleaned = (text || "")
+        .replace(/^\uFEFF/, "")
+        .replace(/^```json\s*/i, "")
+        .replace(/^```\s*/i, "")
+        .replace(/\s*```$/i, "")
+        .trim();
+
       try {
         return JSON.parse(cleaned);
-      } catch {
-        const match = cleaned.match(/\{[\s\S]*\}/);
-        if (match) return JSON.parse(match[0]);
-        throw new Error("Respons AI bukan JSON valid");
+      } catch (_) {}
+
+      const start = cleaned.indexOf("{");
+      const end = cleaned.lastIndexOf("}");
+      if (start !== -1 && end > start) {
+        let slice = cleaned.slice(start, end + 1).replace(/,\s*([}\]])/g, "$1");
+        try {
+          return JSON.parse(slice);
+        } catch (_) {}
       }
+
+      throw new Error("Respons AI bukan JSON valid (kemungkinan terpotong atau ada tanda kutip berlebih). Coba mode 1 Angle atau klik Generate lagi.");
     }
 
     async function callGeminiModel(apiKey, model, systemPrompt, useJsonMime) {
-      const body = { contents: [{ parts: [{ text: systemPrompt }] }] };
-      if (useJsonMime) body.generationConfig = { responseMimeType: "application/json" };
+      const body = {
+        contents: [{ parts: [{ text: systemPrompt }] }],
+        generationConfig: {
+          temperature: 0.7,
+          maxOutputTokens: 4096,
+          ...(useJsonMime ? { responseMimeType: "application/json" } : {})
+        }
+      };
 
       const url = GEMINI_BASE + "/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(apiKey);
       const res = await fetch(url, {
@@ -530,7 +458,9 @@ function showGeneratedVideo(url) {
       status.textContent = "Menghubungi Gemini API...";
 
       const systemPrompt = `Anda adalah sutradara UGC affiliate profesional.
-Hasilkan JSON VALID TANPA markdown backticks:
+Hasilkan JSON VALID TANPA markdown backticks.
+Jangan gunakan tanda kutip ganda (") di dalam nilai string; gunakan tanda petik tunggal (') jika perlu.
+Struktur JSON wajib:
 {
   "variants": [
     {
@@ -547,8 +477,8 @@ Hasilkan JSON VALID TANPA markdown backticks:
 Buat tepat ${combos.length} item di "variants" sesuai daftar matriks berikut:
 ${combos.map((c, idx) => `
 [${idx + 1}] Hook: ${c.hook.label} (${c.hook.desc}) | Kamera: ${c.cam} | Lighting/Env: ${c.env} | Pacing: ${pacingText} | Audio: ${c.ambient}
-Wajib awali prompt_ugc dengan: "Jadikan storyboard yang gue attach sebagai referensi utama urutan adegan ${productName}. Ikuti foto seller untuk detail produk${styleMode.includes('Virtual') ? ` dan character sheet ${characterName}` : ''}. Video UGC vertikal 9:16, tepat 10 detik. Satu adegan memenuhi layar tiap saat. Potong langsung antar-shot."
-Wajib pecah menjadi 4 segmen (0-2 detik, 2-5 detik, 5-8 detik, 8-10 detik) dan akhiri dengan: "Tanpa VO atau dialog. Pertahankan suara alami (${c.ambient}) dan ruangan saja. Tanpa musik. Gaya rekaman HP live action, pencahayaan ${c.env}, framing ${c.cam}, pacing ${pacingText}. Tangan anatomis. Jaga skala, motif, bentuk dan warna produk. Tanpa grid, timecode, teks tambahan, filter kecantikan, animasi atau CGI."
+Wajib awali prompt_ugc dengan: Jadikan storyboard yang gue attach sebagai referensi utama urutan adegan ${productName}. Ikuti foto seller untuk detail produk${styleMode.includes('Virtual') ? ` dan character sheet ${characterName}` : ''}. Video UGC vertikal 9:16, tepat 10 detik. Satu adegan memenuhi layar tiap saat. Potong langsung antar-shot.
+Wajib pecah menjadi 4 segmen (0-2 detik, 2-5 detik, 5-8 detik, 8-10 detik) dan akhiri dengan: Tanpa VO atau dialog. Pertahankan suara alami (${c.ambient}) dan ruangan saja. Tanpa musik. Gaya rekaman HP live action, pencahayaan ${c.env}, framing ${c.cam}, pacing ${pacingText}. Tangan anatomis. Jaga skala, motif, bentuk dan warna produk. Tanpa grid, timecode, teks tambahan, filter kecantikan, animasi atau CGI.
 `).join("\n")}
 
 Data Produk: Kategori ${category}, Nama ${productName}, Detail ${productDetail || "standar kategori"}, Gaya ${styleMode}.`;
@@ -613,6 +543,101 @@ Data Produk: Kategori ${category}, Nama ${productName}, Detail ${productDetail |
         btn.disabled = false;
         btn.textContent = "Generate Storyboard Anti-Monoton";
       }
+    }
+
+    async function generateVideoFromPrompt() {
+      const promptText = document.getElementById("promptOutput").textContent.trim();
+      const imageUrl = document.getElementById("videoRefImage").value.trim();
+      const statusEl = document.getElementById("videoJobStatus");
+      const btn = document.getElementById("genVideoBtn");
+
+      if (!promptText || promptText.startsWith("Klik \"Cek Model\"")) {
+        return alert("Generate storyboard & prompt terlebih dahulu.");
+      }
+
+      if (videoPollTimer) {
+        clearInterval(videoPollTimer);
+        videoPollTimer = null;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Mengirim job video...";
+      statusEl.textContent = "Menghubungi /api/generate-video...";
+
+      try {
+        const res = await fetch("/api/generate-video", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            prompt: promptText,
+            aspectRatio: "9:16",
+            imageUrl
+          })
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+
+        const jobId = data.jobId;
+        if (!jobId) {
+          if (data.videoUrl) return showGeneratedVideo(data.videoUrl);
+          throw new Error("Job dibuat tapi jobId tidak ditemukan");
+        }
+
+        statusEl.textContent = `Antrean aktif (${jobId}) • Polling status...`;
+        btn.textContent = "Sedang merender video...";
+
+        let attempts = 0;
+        videoPollTimer = setInterval(async () => {
+          attempts += 1;
+          try {
+            const sRes = await fetch(`/api/video-status?jobId=${encodeURIComponent(jobId)}`);
+            const sData = await sRes.json();
+            if (!sRes.ok) throw new Error(sData?.error || `HTTP ${sRes.status}`);
+
+            const st = (sData.status || "processing").toLowerCase();
+            statusEl.textContent = `Status: ${st} (cek #${attempts})`;
+
+            if ((st === "completed" || st === "succeeded" || st === "done") && sData.videoUrl) {
+              clearInterval(videoPollTimer);
+              videoPollTimer = null;
+              showGeneratedVideo(sData.videoUrl);
+              btn.disabled = false;
+              btn.textContent = "Generate Video MP4 (Tanpa Pindah Aplikasi)";
+            } else if (st === "failed" || st === "error") {
+              clearInterval(videoPollTimer);
+              videoPollTimer = null;
+              throw new Error("Render video gagal di sisi penyedia API");
+            } else if (attempts >= 60) {
+              clearInterval(videoPollTimer);
+              videoPollTimer = null;
+              throw new Error("Timeout polling (3 menit). Coba cek ulang jobId nanti.");
+            }
+          } catch (pollErr) {
+            clearInterval(videoPollTimer);
+            videoPollTimer = null;
+            statusEl.textContent = `Error: ${pollErr.message}`;
+            btn.disabled = false;
+            btn.textContent = "Generate Video MP4 (Tanpa Pindah Aplikasi)";
+          }
+        }, 3000);
+      } catch (err) {
+        statusEl.textContent = `Gagal: ${err.message}`;
+        btn.disabled = false;
+        btn.textContent = "Generate Video MP4 (Tanpa Pindah Aplikasi)";
+      }
+    }
+
+    function showGeneratedVideo(url) {
+      const wrap = document.getElementById("videoPlayerWrap");
+      const player = document.getElementById("videoPlayer");
+      const dl = document.getElementById("downloadVideoLink");
+      const statusEl = document.getElementById("videoJobStatus");
+
+      player.src = url;
+      dl.href = url;
+      wrap.classList.remove("hidden");
+      statusEl.textContent = "Selesai • Siap diputar & diunduh";
     }
 
     function renderVariantTabs() {
